@@ -9,7 +9,13 @@ import sys
 import psutil
 
 
+class Plist(dict):
+    """Printed as a property list with keyword keys."""
+
+
 def lisp(x):
+    if isinstance(x, Plist):
+        return "(" + " ".join(":" + k + " " + lisp(v) for k, v in x.items()) + ")"
     if x is None or x is False:
         return "NIL"
     if x is True:
@@ -56,7 +62,7 @@ def process(pid):
     d["cpu_user"] = cpu and cpu.user
     d["cpu_system"] = cpu and cpu.system
     d["uid"] = attempt(lambda: p.uids().real) if hasattr(p, "uids") else None
-    return {k.replace("_", "-"): v for k, v in d.items()}
+    return Plist((k.replace("_", "-"), v) for k, v in d.items())
 
 
 def main():
