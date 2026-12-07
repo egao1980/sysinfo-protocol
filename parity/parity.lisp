@@ -55,7 +55,7 @@
 
 ;;; Our side, in psutil's shape.
 
-(defun %ours (key backend me disk-path)
+(defun %ours (key backend me disk-path child)
   (flet ((call (metric thunk)
            (if (backend-supports-p backend metric) (funcall thunk) :unsupported)))
     (ecase key
@@ -81,7 +81,12 @@
       (:process-1 (call :process-info
                         (lambda ()
                           (handler-case (backend-process-info backend 1)
-                            (process-lookup-error () nil))))))))
+                            (process-lookup-error () nil)))))
+      (:process-child (call :process-info
+                            (lambda ()
+                              (and child
+                                   (handler-case (backend-process-info backend child)
+                                     (process-lookup-error () nil)))))))))
 
 ;;; Checks
 
@@ -221,7 +226,7 @@
     (dolist (pid (set-difference stable ours))
       (complain "pid ~d in both psutil samples, missing from ours" pid))))
 
-(defun %compare-process (ours b a complain &key cmdline own)
+(defun %compare-process (ours b a complain &key cmdline own status)
   (flet ((same* (label o p)
            (unless (or (null p) (equal o p))
              (funcall complain "~a: ours ~s, psutil ~s" label o p))))
@@ -232,6 +237,11 @@
     (same* "username" (process-info-username ours) (getf b :username))
     (same* "uid" (process-info-uid ours) (getf b :uid))
     (same* "nice" (process-info-nice ours) (getf b :nice))
+    ;; Own process moves between running and sleeping: STATUS only for others.
+    (when status
+      (same* "status" (and (process-info-status ours)
+                           (string-downcase (process-info-status ours)))
+             (getf b :status)))
     (when (getf b :create-time)
       (unless (%near-p (process-info-create-time ours) (getf b :create-time) 0.01d0)
         (funcall complain "create-time: ours ~s, psutil ~s"
@@ -261,7 +271,15 @@
 
 (defparity process-1 (:process-1)
   (when (and ours (%get before :process-1))
-    (%compare-process ours (%get before :process-1) (%get after :process-1) #'complain)))
+    (%compare-process ours (%get before :process-1) (%get after :process-1) #'complain
+                      :status t)))
+
+(defparity process-child (:process-child)
+  ;; A child sleeping through the run: sleeping on Linux, running on macOS
+  ;; (psutil reads flags) and Windows.
+  (when (and ours (%get before :process-child))
+    (%compare-process ours (%get before :process-child) (%get after :process-child)
+                      #'complain :status t)))
 
 ;;; Runner
 
@@ -269,19 +287,22 @@
                             (disk-path (namestring (user-homedir-pathname))))
   "Compare BACKEND with psutil on this machine.
 → (values failures passed skipped), as RUN-SYSINFO-SUITE."
-  (let* ((me (backend-current-pid backend))
-         (checks (remove-if-not (lambda (c) (or (null only) (member (first c) only))) *checks*))
-         (before (psutil-sample me disk-path))
-         (ours (loop for (nil key) in checks
-                     unless (assoc key ours-acc)
-                       collect (cons key (%ours key backend me disk-path)) into ours-acc
-                     finally (return ours-acc)))
-         (after (psutil-sample me disk-path))
-         (failures '()) (passed '()) (skipped '()))
-    (loop for (name key thunk) in checks
-          for o = (cdr (assoc key ours))
-          do (if (eq o :unsupported)
-                 (push name skipped)
-                 (let ((r (funcall thunk o before after)))
-                   (if r (push (cons name r) failures) (push name passed)))))
-    (values (nreverse failures) (nreverse passed) (nreverse skipped))))
+  (call-with-sleeping-child
+   (lambda (child)
+     (let* ((me (backend-current-pid backend))
+            (checks (remove-if-not (lambda (c) (or (null only) (member (first c) only)))
+                                   *checks*))
+            (before (psutil-sample me disk-path child))
+            (ours (loop for (nil key) in checks
+                        unless (assoc key ours-acc)
+                          collect (cons key (%ours key backend me disk-path child)) into ours-acc
+                        finally (return ours-acc)))
+            (after (psutil-sample me disk-path child))
+            (failures '()) (passed '()) (skipped '()))
+       (loop for (name key thunk) in checks
+             for o = (cdr (assoc key ours))
+             do (if (eq o :unsupported)
+                    (push name skipped)
+                    (let ((r (funcall thunk o before after)))
+                      (if r (push (cons name r) failures) (push name passed)))))
+       (values (nreverse failures) (nreverse passed) (nreverse skipped))))))

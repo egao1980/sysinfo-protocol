@@ -1,6 +1,6 @@
 """Print a psutil sample as one Lisp form (read with *read-eval* NIL).
 
-Usage: python psutil-sample.py PID DISK-PATH
+Usage: python psutil-sample.py PID DISK-PATH [CHILD-PID]
 Run by sysinfo-protocol/parity through `uv run --with psutil`.
 """
 
@@ -68,6 +68,7 @@ def process(pid):
 def main():
     pid = int(sys.argv[1])
     disk = sys.argv[2]
+    child = int(sys.argv[3]) if len(sys.argv) > 3 else None
     out = [
         ("cpu-count-logical", psutil.cpu_count()),
         ("cpu-count-physical", psutil.cpu_count(logical=False)),
@@ -84,6 +85,7 @@ def main():
         ("pids", psutil.pids()),
         ("process", process(pid)),
         ("process-1", process(1)),
+        ("process-child", child and process(child)),
     ]
     sys.stdout.write("(" + " ".join(":" + k + " " + lisp(v) for k, v in out) + ")\n")
 
