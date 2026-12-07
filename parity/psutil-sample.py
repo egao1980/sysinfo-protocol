@@ -21,7 +21,7 @@ def lisp(x):
     if x is True:
         return "T"
     if isinstance(x, int):
-        return str(x)
+        return str(int(x))  # IntEnum (nice on Windows) prints as a name before 3.11
     if isinstance(x, float):
         s = repr(x)
         return s.replace("e", "d") if "e" in s else s + "d0"

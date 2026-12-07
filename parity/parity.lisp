@@ -151,7 +151,8 @@
       (same "total" (swap-memory-total ours) (getf b :total))
       (unless (%near-p (swap-memory-used ours) (getf b :used) (* 64 1024 1024))
         (complain "used: ours ~s, psutil ~s" (swap-memory-used ours) (getf b :used)))
-      (when (getf b :sin)
+      ;; Windows: psutil prints 0, the backend has no figure (NIL).
+      (when (and (getf b :sin) (swap-memory-sin ours))
         (bracket "sin" (swap-memory-sin ours) (getf b :sin) (getf a :sin))
         (bracket "sout" (swap-memory-sout ours) (getf b :sout) (getf a :sout))))))
 
