@@ -102,45 +102,71 @@ fields the OS refused are NIL).")
       (no-such-process () nil)
       (access-denied () t))))
 
+(defun %read-value ()
+  (format *query-io* "~&Value (evaluated): ")
+  (force-output *query-io*)
+  (list (eval (read *query-io*))))
+
+(defmacro %with-use-value ((what &optional pid &key values-list) &body body)
+  "BODY with a USE-VALUE restart: return a value for WHAT (of PID) instead
+of the error (unsupported metric, refused or gone pid, no backend).
+VALUES-LIST: the value is a list returned as multiple values."
+  `(restart-case (progn ,@body)
+     (use-value (value)
+       :report (lambda (s)
+                 (format s "Return a value for ~(~a~)~@[ of pid ~a~] instead." ,what ,pid))
+       :interactive %read-value
+       ,(if values-list '(values-list value) 'value))))
+
 ;;; Public API — psutil names. Each takes :BACKEND (default *SYSINFO-BACKEND*).
 
 (defun supports-p (metric &key (backend *sysinfo-backend*))
   (backend-supports-p (%ensure-backend backend) metric))
 
 (defun cpu-count (&key (logical t) (backend *sysinfo-backend*))
-  (backend-cpu-count (%ensure-backend backend) logical))
+  (%with-use-value ('cpu-count)
+    (backend-cpu-count (%ensure-backend backend) logical)))
 
 (defun cpu-times (&key (backend *sysinfo-backend*))
-  (backend-cpu-times (%ensure-backend backend)))
+  (%with-use-value ('cpu-times)
+    (backend-cpu-times (%ensure-backend backend))))
 
 (defun per-cpu-times (&key (backend *sysinfo-backend*))
-  (backend-per-cpu-times (%ensure-backend backend)))
+  (%with-use-value ('per-cpu-times)
+    (backend-per-cpu-times (%ensure-backend backend))))
 
 (defun cpu-frequency (&key (backend *sysinfo-backend*))
-  (backend-cpu-frequency (%ensure-backend backend)))
+  (%with-use-value ('cpu-frequency)
+    (backend-cpu-frequency (%ensure-backend backend))))
 
 (defun load-average (&key (backend *sysinfo-backend*))
   "→ (values 1min 5min 15min). Windows signals UNSUPPORTED-METRIC."
-  (backend-load-average (%ensure-backend backend)))
+  (%with-use-value ('load-average nil :values-list t)
+    (backend-load-average (%ensure-backend backend))))
 
 (defun virtual-memory (&key (backend *sysinfo-backend*))
-  (backend-virtual-memory (%ensure-backend backend)))
+  (%with-use-value ('virtual-memory)
+    (backend-virtual-memory (%ensure-backend backend))))
 
 (defun swap-memory (&key (backend *sysinfo-backend*))
-  (backend-swap-memory (%ensure-backend backend)))
+  (%with-use-value ('swap-memory)
+    (backend-swap-memory (%ensure-backend backend))))
 
 (defun disk-partitions (&key all (backend *sysinfo-backend*))
-  (backend-disk-partitions (%ensure-backend backend) all))
+  (%with-use-value ('disk-partitions)
+    (backend-disk-partitions (%ensure-backend backend) all)))
 
 (defun disk-usage (path &key (backend *sysinfo-backend*))
   "PATH: pathname or namestring."
-  (backend-disk-usage (%ensure-backend backend)
-                      (if (pathnamep path) (namestring path) path)))
+  (%with-use-value ('disk-usage)
+    (backend-disk-usage (%ensure-backend backend)
+                        (if (pathnamep path) (namestring path) path))))
 
 (defun net-io-counters (&key (pernic t) (backend *sysinfo-backend*))
   "PERNIC T (default): list, one per interface. NIL: one record, summed."
-  (let ((nics (backend-net-io-counters (%ensure-backend backend))))
-    (if pernic nics (net-io-counters-total nics))))
+  (%with-use-value ('net-io-counters)
+    (let ((nics (backend-net-io-counters (%ensure-backend backend))))
+      (if pernic nics (net-io-counters-total nics)))))
 
 (defun net-io-counters-total (nics)
   "Sum of the NET-IO-COUNTERS in NICS (NAME NIL)."
@@ -157,35 +183,55 @@ fields the OS refused are NIL).")
 
 (defun boot-time (&key (backend *sysinfo-backend*))
   "Seconds since the Unix epoch (double-float)."
-  (backend-boot-time (%ensure-backend backend)))
+  (%with-use-value ('boot-time)
+    (backend-boot-time (%ensure-backend backend))))
 
 (defun current-pid (&key (backend *sysinfo-backend*))
-  (backend-current-pid (%ensure-backend backend)))
+  (%with-use-value ('current-pid)
+    (backend-current-pid (%ensure-backend backend))))
 
 (defun pids (&key (backend *sysinfo-backend*))
-  (backend-pids (%ensure-backend backend)))
+  (%with-use-value ('pids)
+    (backend-pids (%ensure-backend backend))))
 
 (defun pid-exists-p (pid &key (backend *sysinfo-backend*))
   (check-type pid (integer 0))
-  (backend-pid-exists-p (%ensure-backend backend) pid))
+  (%with-use-value ('pid-exists-p pid)
+    (backend-pid-exists-p (%ensure-backend backend) pid)))
 
 (defun process-info (pid &key (backend *sysinfo-backend*))
   "PID NIL = this process."
-  (let ((backend (%ensure-backend backend)))
-    (backend-process-info backend (or pid (backend-current-pid backend)))))
+  (%with-use-value ('process-info pid)
+    (let ((backend (%ensure-backend backend)))
+      (backend-process-info backend (or pid (backend-current-pid backend))))))
 
 (defun process-cmdline (pid &key (backend *sysinfo-backend*))
   "PID NIL = this process."
-  (let ((backend (%ensure-backend backend)))
-    (backend-process-cmdline backend (or pid (backend-current-pid backend)))))
+  (%with-use-value ('process-cmdline pid)
+    (let ((backend (%ensure-backend backend)))
+      (backend-process-cmdline backend (or pid (backend-current-pid backend))))))
 
 (defun process-iterate (function &key (backend *sysinfo-backend*))
   "Call FUNCTION with the PROCESS-INFO of every pid, skipping processes that
-exit meanwhile or refuse every field (psutil process_iter). → NIL."
+exit meanwhile or refuse every field (psutil process_iter). → NIL.
+Before a skip it signals SKIPPING-PROCESS (not an error) with restarts
+CONTINUE (skip the pid) and USE-VALUE (call FUNCTION with this info
+instead); a handler may pick one or unwind. Unhandled → skipped."
   (let ((backend (%ensure-backend backend)))
     (dolist (pid (backend-pids backend))
-      (let ((info (handler-case (backend-process-info backend pid)
-                    (process-lookup-error () nil))))
+      (let ((info
+              (restart-case
+                  (handler-case (backend-process-info backend pid)
+                    (process-lookup-error (e)
+                      (signal 'skipping-process :pid pid :cause e)
+                      nil))
+                (continue ()
+                  :report (lambda (s) (format s "Skip pid ~a." pid))
+                  nil)
+                (use-value (info)
+                  :report (lambda (s) (format s "Use another process-info for pid ~a." pid))
+                  :interactive %read-value
+                  info))))
         (when info (funcall function info))))))
 
 (defconstant +unix-epoch-universal-time+ 2208988800

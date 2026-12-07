@@ -12,6 +12,8 @@
    #:zombie-process
    #:process-lookup-error
    #:access-denied
+   #:skipping-process
+   #:skipping-process-cause
    #:process-error-pid
 
    ;; Records

@@ -1,5 +1,5 @@
 (defsystem "sysinfo-protocol"
-  :version "0.1.2"
+  :version "0.1.3"
   :description "CLOS system information protocol for cl-stack (CPU, memory, disks, network, processes; psutil parity)"
   :author "egao1980"
   :license "MIT"
@@ -41,7 +41,8 @@
                (:file "protocol-test")
                (:file "percent-test")
                (:file "suite-test")
-               (:file "parity-check-test"))
+               (:file "parity-check-test")
+               (:file "restarts-test"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))

@@ -7,3 +7,5 @@ cl-repo.lock
 *.dx64fsl
 *.lx64fsl
 *.wx64fsl
+__pycache__/
+*.pyc

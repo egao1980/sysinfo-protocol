@@ -65,6 +65,25 @@ next time, or let it sleep `:interval` between two samples.
   - `process-lookup-error` (`pid`)
     - `no-such-process` → `zombie-process`
     - `access-denied`: nothing about the pid is readable.
+- `skipping-process` (`pid`, `cause`): not an error. `process-iterate`
+  signals it before it skips a pid that refused or exited.
+
+Restarts:
+
+- Every public call (`cpu-count`, `load-average`, `process-info`,
+  `process-cmdline`, …) offers `use-value`: return this value instead of the
+  error. `load-average` takes a list of three and returns them as values.
+- `process-iterate`: `continue` skips the pid (also the default when no
+  handler acts), `use-value` passes another `process-info` to the function.
+
+```lisp
+(handler-bind ((sysinfo-protocol:access-denied (lambda (c) (use-value nil c))))
+  (sysinfo-protocol:process-info 1))                ; → NIL for another user's pid
+
+(handler-bind ((sysinfo-protocol:skipping-process
+                 (lambda (c) (format t "skip ~a~%" (sysinfo-protocol:process-error-pid c)))))
+  (sysinfo-protocol:process-iterate #'print))       ; prints each skipped pid
+```
 
 ## Writing a backend
 
@@ -78,7 +97,8 @@ Two test helpers ship with the protocol:
 - `sysinfo-protocol/parity`: `run-psutil-parity :backend b` compares with
   psutil run through `uv run --with psutil` (skip when `psutil-available-p`
   is NIL). Moving counters must fall between a psutil sample taken before
-  ours and one taken after. In CI, give the reusable test workflow
+  ours and one taken after. Status is compared for pid 1 and a sleeping
+  child it starts (`sleep`, `ping` on Windows). In CI, give the reusable test workflow
   `with: { uv: "true" }` so uv is on PATH.
 
 ## Test

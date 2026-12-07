@@ -43,3 +43,14 @@ BACKEND-SUPPORTS-P is NIL for it.")
   (:report (lambda (c s)
              (format s "access denied: pid ~a~@[ (~a)~]"
                      (process-error-pid c) (sysinfo-error-message c)))))
+
+(define-condition skipping-process (condition)
+  ((pid :initarg :pid :reader process-error-pid)
+   (cause :initarg :cause :reader skipping-process-cause
+          :documentation "The PROCESS-LOOKUP-ERROR for PID."))
+  (:documentation "Signalled (not an error) by PROCESS-ITERATE before it skips
+PID. Restarts: CONTINUE (skip, the default), USE-VALUE (a PROCESS-INFO to
+use instead).")
+  (:report (lambda (c s)
+             (format s "skipping pid ~a: ~a"
+                     (process-error-pid c) (skipping-process-cause c)))))
