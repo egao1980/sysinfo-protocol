@@ -78,7 +78,8 @@ Two test helpers ship with the protocol:
 - `sysinfo-protocol/parity`: `run-psutil-parity :backend b` compares with
   psutil run through `uv run --with psutil` (skip when `psutil-available-p`
   is NIL). Moving counters must fall between a psutil sample taken before
-  ours and one taken after.
+  ours and one taken after. In CI, give the reusable test workflow
+  `with: { uv: "true" }` so uv is on PATH.
 
 ## Test
 
