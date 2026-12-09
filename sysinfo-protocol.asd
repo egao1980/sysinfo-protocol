@@ -1,7 +1,7 @@
 (defsystem "sysinfo-protocol"
   :version "0.1.3"
   :description "CLOS system information protocol for cl-stack (CPU, memory, disks, network, processes; psutil parity)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ()
   :serial t
