@@ -15,7 +15,7 @@
 
 ;;; Conformance suite every backend runs against *SYSINFO-BACKEND*.
 (defsystem "sysinfo-protocol/suite"
-  :depends-on ("sysinfo-protocol" "rove")
+  :depends-on ("sysinfo-protocol" (:version "rove" "0.15.1"))
   :pathname "suite"
   :serial t
   :components ((:file "package")
@@ -24,7 +24,8 @@
 ;;; Same-machine comparison with Python psutil (run through uv).
 ;;; Tests skip when uv is not on PATH.
 (defsystem "sysinfo-protocol/parity"
-  :depends-on ("sysinfo-protocol" "rove" "process-protocol" "process-backend-uiop")
+  :depends-on ("sysinfo-protocol" (:version "rove" "0.15.1")
+               "process-protocol" "process-backend-uiop")
   :pathname "parity"
   :serial t
   :components ((:file "package")
@@ -33,7 +34,8 @@
                (:file "parity")))
 
 (defsystem "sysinfo-protocol/tests"
-  :depends-on ("sysinfo-protocol" "sysinfo-protocol/suite" "sysinfo-protocol/parity" "rove")
+  :depends-on ("sysinfo-protocol" "sysinfo-protocol/suite" "sysinfo-protocol/parity"
+               (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
